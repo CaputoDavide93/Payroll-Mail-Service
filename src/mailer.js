@@ -1,11 +1,12 @@
 import nodemailer from 'nodemailer';
 import path from 'node:path';
 import fs from 'node:fs';
-import { getSettings, assertSmtpHostAllowed } from './settings.js';
+import { getSettings, assertSmtpHostAllowed, isDryRun } from './settings.js';
 
 // Build a fresh transporter from the current settings. Cheap enough to do per batch,
 // and means settings changes take effect without a restart.
 export function buildTransport() {
+  if (isDryRun()) return nodemailer.createTransport({ jsonTransport: true });
   const s = getSettings();
   if (!s.smtp_host || !s.smtp_user || !s.smtp_pass) {
     throw new Error('SMTP is not configured yet. Open Settings and add the Gmail/Workspace details.');
@@ -95,7 +96,12 @@ export async function sendOne(transport, campaign, recipient, fromHeader, toOver
     message.attachments = [{ filename: attachName, path: attachPath }];
   }
 
-  return transport.sendMail(message);
+  const info = await transport.sendMail(message);
+  if (isDryRun()) {
+    const files = (message.attachments || []).map((a) => a.filename).join(', ') || 'none';
+    console.log(`${new Date().toISOString()} [dry-run] rendered, not sent: recipient ${recipient.id ?? 'preview'}, subject "${subject}", attachment: ${files}`);
+  }
+  return info;
 }
 
 export function fromHeaderFor(campaign) {
@@ -107,6 +113,7 @@ export function fromHeaderFor(campaign) {
 export async function sendTest(toEmail, sampleName = 'there') {
   const transport = buildTransport();
   try {
+    if (isDryRun()) return;
     await transport.verify();
     const s = getSettings();
     const from = buildFrom(s.from_name, s.from_email || s.smtp_user);

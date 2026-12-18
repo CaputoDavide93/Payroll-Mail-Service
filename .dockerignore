@@ -10,3 +10,4 @@ scripts
 *.pem
 .env.*
 *.key
+sample-data

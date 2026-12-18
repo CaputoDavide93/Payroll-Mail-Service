@@ -1,5 +1,5 @@
 # One entry point for the checks CI runs. `make check` before every push.
-.PHONY: test diagram check screenshots social-preview
+.PHONY: test diagram check terraform-check screenshots social-preview
 
 test: ## The node test suite (needs qpdf on PATH for the payslip tests)
 	npm test
@@ -10,6 +10,12 @@ diagram: ## Redraw docs/assets/*.svg
 check: test ## Everything CI checks
 	python3 tools/gen_diagram.py --check
 	shellcheck scripts/deploy.sh
+
+terraform-check: ## terraform fmt and validate, no backend and no credentials (CI runs it too)
+	terraform fmt -check -recursive terraform
+	for dir in terraform terraform/bootstrap; do \
+		terraform -chdir=$$dir init -backend=false -input=false && terraform -chdir=$$dir validate || exit 1; \
+	done
 
 screenshots: ## Retake docs/assets/screenshots from a throwaway copy of the app (not CI)
 	test -x .venv-screenshots/bin/python || ( \

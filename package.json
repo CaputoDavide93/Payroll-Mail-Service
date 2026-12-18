@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "sample": "node scripts/make-sample-payslips.js",
+    "start:dry": "DRY_RUN=true node server.js"
   },
   "engines": {
     "node": ">=22"
@@ -18,7 +20,7 @@
     "csv-parse": "^7.0.3",
     "express": "^5.3.0",
     "multer": "^2.5.0",
-    "nodemailer": "^10.6.5",
+    "nodemailer": "^10.6.7",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

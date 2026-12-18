@@ -52,6 +52,32 @@ The trade-off: you run and secure the server. It holds payroll data while a run 
 progress, so keep it on a machine you control, and put `APP_PASSWORD` and HTTPS in
 front of it if anyone but you can reach it.
 
+### When to use this, and when not to
+
+| Use it when | Look elsewhere when |
+|---|---|
+| You send payslips (or any one-file-per-person mail) from Gmail or Google Workspace, in the tens to low thousands per run | You need a transactional mail API with delivery webhooks, bounces handling or a very high volume: use a mail provider's own API |
+| You want to run it yourself and keep payroll files off third-party services | You cannot run and patch a small server, or have nobody to look after the password and HTTPS in front of it |
+| Employees are identified by UK National Insurance number and the PDF is the only secret | You need real secrecy for the PDF: the NI number is a convenience lock that anyone who knows the number can open |
+| A person reviews every run before it sends | You want fully unattended sending with no review step |
+
+### Try it first, without Gmail
+
+No Gmail account is needed to see the whole flow. `DRY_RUN=true` renders every message
+and logs it, and sends nothing: no SMTP login, no network, and payslip PDFs are kept.
+You need Node.js 22 or newer and `qpdf` (`brew install qpdf` or `apt install qpdf`).
+
+```bash
+git clone https://github.com/CaputoDavide93/Payroll-Mail-Service.git
+cd Payroll-Mail-Service
+npm ci
+npm run sample      # writes made-up sample-data/: employees .xlsx, payslips .zip, recipients .csv
+npm run start:dry   # http://127.0.0.1:3000, banner says DRY RUN
+```
+
+Open **Payslips**, upload the two sample files, review, and send. The terminal prints a
+`[dry-run] rendered, not sent` line per message. Unset `DRY_RUN` to send for real.
+
 ### Install in 3 steps
 
 This is a self-hosted project: you run it yourself, and the repository holds no running service.
@@ -136,7 +162,7 @@ one SQLite file holds all state. [docs/how-it-works.md](docs/how-it-works.md) ha
 | Docker image on Docker Desktop for Mac (Apple silicon) | Image builds, the app answers on its port, `qpdf` is present |
 | Node.js 26 on macOS (Apple silicon) with `qpdf` 12 | `npm ci` and the test suite passed on 26.15; not covered by CI |
 | Gmail and Google Workspace over SMTP (465, 587) | The design target, not re-tested against a live account in this review |
-| AWS with Terraform | Not applied in this review: unverified |
+| AWS with Terraform | `terraform fmt` and `terraform validate` run in CI, with no backend and no credentials. Never applied or planned against a real account: unverified |
 | Windows, other Linux distributions, other mail providers | Unverified. Reports welcome, see [Contributing](#-contributing) |
 
 ---
@@ -165,7 +191,7 @@ Payroll-Mail-Service/
 ├── src/                       # 🧠 SQLite, settings, mailer, worker, payslip pipeline
 ├── public/                    # 🖥️ web UI (campaigns + payslips pages)
 ├── tests/                     # 🧪 node --test suite
-├── scripts/deploy.sh          # 🚀 build, push to ECR, roll the instance via SSM
+├── scripts/                   # 🚀 deploy.sh (build, push to ECR, roll via SSM), sample-data generator
 ├── tools/                     # 🔧 diagram, screenshot and brand-kit (icon, social preview) generators
 ├── config/                    # 📝 sample recipients CSV
 ├── docs/                      # 📚 guides, plus assets/ (diagrams, screenshots, brand)
@@ -187,13 +213,14 @@ Payroll-Mail-Service/
 
 ```bash
 npm ci
-make check        # npm test, diagram freshness, shellcheck
+make check            # npm test, diagram freshness, shellcheck
+make terraform-check  # terraform fmt and validate (needs terraform; CI runs it too)
 make screenshots  # retake docs/assets/screenshots (needs Python 3 and uv)
 ```
 
-`npm test` needs `qpdf` on `PATH` for the payslip tests. `make check` also verifies
+`npm test` needs `qpdf` on `PATH` for the payslip tests. The suite also verifies
 that every README and docs link resolves, every doc is linked from the index, and
-every variable the code reads is in `.env.example`. CI runs the same checks in
+every variable the code reads is in `.env.example`. No test opens a network connection. CI runs the same checks in
 [ci.yml](.github/workflows/ci.yml).
 
 ---

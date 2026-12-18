@@ -8,6 +8,12 @@ Find your symptom, then follow the fix. If none fits, open an
 Open **Settings**, fill in every SMTP field, and press **Save settings**. Then press
 **Send test** to confirm the connection before you create a campaign.
 
+## Campaigns say "sent" but nothing arrives
+
+Look for a yellow **Dry run** banner at the top of the page, or `DRY_RUN` in your `.env` or
+shell. With `DRY_RUN=true` every message is rendered and logged but never sent. Unset it
+(or set it blank) and restart.
+
 ## "SMTP host ... is not allowed"
 
 The host is not on `SMTP_HOST_ALLOWLIST`. Add it, comma-separated: export the variable

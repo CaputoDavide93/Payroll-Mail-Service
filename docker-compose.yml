@@ -31,6 +31,8 @@ services:
       - SMTP_HOST_ALLOWLIST=${SMTP_HOST_ALLOWLIST:-}
       # Optional: AI payslip matching (set it here or in the environment; the Settings page has no field for it).
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      # true = render and log messages, send nothing (a trial run).
+      - DRY_RUN=${DRY_RUN:-}
       - PAYSLIP_DELETE_AFTER_SEND=${PAYSLIP_DELETE_AFTER_SEND:-true}
       - PAYSLIP_RETENTION_DAYS=${PAYSLIP_RETENTION_DAYS:-7}
       # Set to 1 behind one reverse proxy (nginx, Caddy). Blank = off.

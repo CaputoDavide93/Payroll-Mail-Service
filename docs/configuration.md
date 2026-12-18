@@ -9,6 +9,7 @@ saved. After that, the UI is the source of truth for the SMTP settings.
 
 | Variable | Purpose | Default |
 |---|---|---|
+| `DRY_RUN` | `true` renders and logs every message and sends nothing: no SMTP login needed, payslip PDFs are kept. Shown as a banner in the UI | off |
 | `SMTP_HOST` | Mail server hostname | `smtp.gmail.com` |
 | `SMTP_HOST_ALLOWLIST` | SMTP hosts the UI may use, comma-separated. `*` allows any host, for local development only | `smtp.gmail.com,smtp-relay.gmail.com` |
 | `SMTP_PORT` | `465` (SSL) or `587` (STARTTLS) | `465` |

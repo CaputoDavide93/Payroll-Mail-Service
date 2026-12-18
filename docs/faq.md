@@ -7,6 +7,10 @@ Short answers first. Setup is in [setup.md](setup.md), problems in
 
 Payroll Mail Service is a free, open-source (MIT) web app you host yourself that emails each employee their own password-protected payslip PDF. It matches PDFs to people, encrypts each with the employee's NI number, and sends in batches that stay under Gmail and Google Workspace limits.
 
+## Can I try it without sending anything?
+
+Yes. Start it with `DRY_RUN=true` (`npm run start:dry`). Every message is rendered and logged, none is sent, and no SMTP login is needed. `npm run sample` writes made-up employee, payslip and recipient files to upload. See [setup.md](setup.md#0-optional-a-dry-run-first).
+
 ## Does it send ordinary bulk emails too?
 
 Yes. A standard campaign takes a CSV with an `email` column, personalises the subject and body with any other column, and sends one shared attachment of up to 25 MB, using the same batching, daily cap and crash-safe resume.

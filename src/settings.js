@@ -1,5 +1,11 @@
 import db from './db.js';
 
+// DRY_RUN=true: every message is rendered and then dropped. Nothing leaves the machine, no
+// SMTP account is needed, and sent payslip PDFs are kept. For trying the app out.
+export function isDryRun() {
+  return /^(1|true|yes|on)$/i.test(String(process.env.DRY_RUN || '').trim());
+}
+
 const getStmt = db.prepare('SELECT * FROM settings WHERE id = 1');
 
 export function getSettings() {
@@ -19,7 +25,8 @@ export function getPublicSettings() {
     from_name: s.from_name,
     daily_limit: s.daily_limit,
     anthropic_api_key_set: !!s.anthropic_api_key,
-    configured: !!(s.smtp_host && s.smtp_user && s.smtp_pass && s.from_email)
+    configured: isDryRun() || !!(s.smtp_host && s.smtp_user && s.smtp_pass && s.from_email),
+    dry_run: isDryRun()
   };
 }
 
