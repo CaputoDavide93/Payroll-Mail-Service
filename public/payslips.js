@@ -379,6 +379,16 @@ $('#deleteAllBtn').addEventListener('click', async () => {
 });
 
 // ---- Boot ----
+// Dry-run mode (DRY_RUN=true on the server): say so on every page, so nobody waits for mail.
+function showDryRunBanner(s) {
+  if (!s || !s.dry_run) return;
+  document.title = 'DRY RUN - ' + document.title;
+  const bar = document.createElement('div');
+  bar.className = 'dryrun-banner';
+  bar.textContent = 'Dry run: messages are rendered and logged by the server, never sent. Unset DRY_RUN to send for real.';
+  document.body.prepend(bar);
+}
+
 async function init() {
   const cfg = await fetch('/api/config').then((r) => r.json()).catch(() => ({ authRequired: false }));
   if (cfg.authRequired && !appPassword) { promptLogin(); return; }
@@ -387,6 +397,7 @@ async function init() {
   }
   showStep(1);
   loadRuns();
+  api('/api/settings').then(showDryRunBanner).catch(() => {});
 }
 
 init();

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { UPLOAD_DIR } from './src/db.js';
-import { getPublicSettings, updateSettings, seedFromEnv } from './src/settings.js';
+import { getPublicSettings, updateSettings, seedFromEnv, isDryRun } from './src/settings.js';
 import { sendTest, buildTransport, sendOne, fromHeaderFor } from './src/mailer.js';
 import { parseRecipients } from './src/parse-recipients.js';
 import {
@@ -459,6 +459,7 @@ app.use((err, _req, res, next) => {
 
 const server = app.listen(PORT, BIND_HOST, () => {
   console.log(`Payroll Mail Service listening on http://${BIND_HOST}:${PORT}`);
+  if (isDryRun()) console.log('DRY RUN: DRY_RUN is set. Messages are rendered and logged, never sent, and payslip PDFs are kept.');
   if (APP_PASSWORD) console.log('Password protection is ENABLED.');
   else console.warn('WARNING: APP_PASSWORD is not set. The API is unprotected and bound to loopback only.');
   startWorker();

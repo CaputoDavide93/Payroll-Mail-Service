@@ -4,15 +4,13 @@ data/
 *.log
 .DS_Store
 
-# Terraform
+# Terraform (the provider lock files are committed)
 terraform/*.pem
 terraform/terraform.tfvars
 terraform/backend.hcl
 terraform/.terraform/
-terraform/.terraform.lock.hcl
 terraform/terraform.tfstate*
 terraform/bootstrap/.terraform/
-terraform/bootstrap/.terraform.lock.hcl
 terraform/bootstrap/terraform.tfstate*
 .venv-screenshots/
 
@@ -35,3 +33,4 @@ credentials.json
 service-account*.json
 google-services.json
 GoogleService-Info.plist
+sample-data/

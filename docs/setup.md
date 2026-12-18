@@ -16,6 +16,21 @@ Gmail's sending limits are Google's to change. At the time of writing they are a
 2,000 recipients a day on Google Workspace and about 500 on a free @gmail.com account.
 Check Google's current figures and set `DAILY_LIMIT` below them.
 
+## 0. Optional: a dry run first
+
+To see the whole flow without a Gmail account, run with `DRY_RUN=true`. Messages are
+rendered and printed in the terminal, never sent, and payslip PDFs are not deleted.
+
+```bash
+npm ci
+npm run sample      # made-up files in sample-data/
+npm run start:dry
+```
+
+Upload `sample-data/sample-employees.xlsx` and `sample-data/sample-payslips.zip` on the
+**Payslips** page, or `sample-data/sample-recipients.csv` for a campaign. In Docker, set
+`DRY_RUN=true` in `.env`. Remove it to send for real.
+
 ## 1. Install and start
 
 ```bash

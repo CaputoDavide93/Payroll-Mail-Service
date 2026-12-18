@@ -1,5 +1,5 @@
 import db from './db.js';
-import { getSettings } from './settings.js';
+import { getSettings, isDryRun } from './settings.js';
 import { buildTransport, sendOne, fromHeaderFor } from './mailer.js';
 import { campaignStats, setStatus, hasPendingAttachment } from './campaigns.js';
 import { DELETE_AFTER_SEND, deletePayslipFile } from './prepare-payslips.js';
@@ -86,7 +86,7 @@ export async function tick() {
   let batch = [];
   try {
     const settings = getSettings();
-    if (!settings.smtp_host || !settings.smtp_user || !settings.smtp_pass) return;
+    if (!isDryRun() && (!settings.smtp_host || !settings.smtp_user || !settings.smtp_pass)) return;
 
     for (const { id } of dueScheduledStmt.all()) {
       setStatus(id, 'running', { next_batch_at: null });
@@ -143,7 +143,7 @@ export async function tick() {
       if (result.ok) {
         markSentStmt.run(recipient.id);
         // Retention: a protected payslip is only needed until it's delivered.
-        if (DELETE_AFTER_SEND && recipient.attachment_path && !hasPendingAttachment(recipient.attachment_path)) {
+        if (DELETE_AFTER_SEND && !isDryRun() && recipient.attachment_path && !hasPendingAttachment(recipient.attachment_path)) {
           deletePayslipFile(recipient.attachment_path);
         }
       } else markFailedStmt.run(result.error, recipient.id);

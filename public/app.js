@@ -308,9 +308,20 @@ $('#campaignList').addEventListener('click', async (e) => {
 $('#refreshBtn').addEventListener('click', loadCampaigns);
 
 // ---- Boot ----
+// Dry-run mode (DRY_RUN=true on the server): say so on every page, so nobody waits for mail.
+function showDryRunBanner(s) {
+  if (!s || !s.dry_run) return;
+  document.title = 'DRY RUN - ' + document.title;
+  const bar = document.createElement('div');
+  bar.className = 'dryrun-banner';
+  bar.textContent = 'Dry run: messages are rendered and logged by the server, never sent. Unset DRY_RUN to send for real.';
+  document.body.prepend(bar);
+}
+
 async function boot() {
   loadCampaigns();
   const s = await api('/api/settings').catch(() => null);
+  showDryRunBanner(s);
   if (s && !s.configured) openSettings(); // nudge first-time setup
 }
 

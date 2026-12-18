@@ -172,3 +172,5 @@ dialog .card { box-shadow: none; border: none; }
   .howto-example { background: #11151c; }
   dialog { color: var(--ink); }
 }
+
+.dryrun-banner { background: #fff4d6; color: #5c4400; border-bottom: 1px solid #ecd48a; padding: .5rem 1.5rem; font-size: .85rem; font-weight: 600; text-align: center; }

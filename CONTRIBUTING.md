@@ -29,6 +29,7 @@ make check
 ```
 
 `make check` runs the test suite (it needs `qpdf` on `PATH`), confirms the generated
-diagrams are current, and runs `shellcheck` on `scripts/deploy.sh`. Retake screenshots
+diagrams are current, and runs `shellcheck` on `scripts/deploy.sh`. `make terraform-check`
+runs `terraform fmt` and `terraform validate` (needs `terraform`; CI runs it). Retake screenshots
 with `make screenshots` after a UI change. Keep commits small, with conventional
 messages (`fix:`, `feat:`, `docs:`).

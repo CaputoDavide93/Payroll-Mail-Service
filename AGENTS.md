@@ -8,7 +8,10 @@ Self-hosted Node service that emails each employee their own NI-locked payslip P
 npm ci                    # install (Node 24; better-sqlite3 compiles natively)
 npm test                  # node --test; needs qpdf on PATH for the payslip tests
 npm start                 # run the app on PORT (default 3000)
+npm run sample            # write made-up sample-data/ for a dry run
+npm run start:dry         # DRY_RUN=true: render and log, send nothing
 make check                # the gate: npm test, tools/gen_diagram.py --check, shellcheck scripts/deploy.sh
+make terraform-check      # terraform fmt + validate (no backend, no credentials); CI runs it
 make diagram              # redraw docs/assets/*.svg after changing tools/gen_diagram.py
 docker compose up -d --build   # the container
 ```
