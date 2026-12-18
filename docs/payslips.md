@@ -9,7 +9,7 @@ from **Payslips** in the top bar. The click-by-click version is in
 | Step | What happens |
 |---|---|
 | 1. Upload | You upload the employee Excel file and a ZIP of all payslip PDFs |
-| 2. Match | Fuzzy name matching pairs each PDF to an employee. With an API key for the external AI service set, an AI match runs first and fuzzy matching fills the gaps |
+| 2. Match | Name matching pairs each PDF to an employee by whole name words ("Ann Smith" never matches `Joanne_Smith.pdf`). A file that fits more than one person, or a person who fits more than one file, is left unmatched for you to resolve. Two employees with the same email address in the sheet stop the run. With an API key for the external AI service set, an AI match runs first and whole-word matching fills the gaps |
 | 3. Protect | Each PDF is encrypted with the employee's NI number as the password, 256-bit AES through `qpdf` |
 | 4. Pre-flight | Optional, needs an API key. A review flags suspicious pairings before any email goes out |
 | 5. Send | A per-recipient campaign is created. Each person gets only their own payslip |
