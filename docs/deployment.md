@@ -3,7 +3,8 @@
 The app is one container. Run it anywhere Docker runs. Batches keep sending while your
 laptop is closed, so a small always-on machine suits it better than a laptop.
 
-> Always set `APP_PASSWORD` on any internet-facing server. Without it the API is open.
+> `APP_PASSWORD` is required: the container refuses to start without it. Compose publishes
+> the port on `127.0.0.1`; keep it that way and put HTTPS in front with a reverse proxy.
 
 ## Any Linux server
 

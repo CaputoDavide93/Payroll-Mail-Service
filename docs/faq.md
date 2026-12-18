@@ -49,11 +49,11 @@ Yes. Set **Schedule start** on a campaign. The time is read in your browser's ti
 
 ## Does it need Docker?
 
-No. Docker is the recommended route, but `npm ci && npm start` works on Node.js 22 with `qpdf` installed.
+No. Docker is the recommended route, but `npm ci && npm start` works on Node.js 24 with `qpdf` installed.
 
 ## Is the web UI protected?
 
-Only if you set `APP_PASSWORD`. Without it the UI and API are open to anyone who can reach the port, so always set it on a server.
+Yes. The app refuses to start without `APP_PASSWORD` unless it is bound to loopback (`BIND_HOST=127.0.0.1`, the default for `npm start`), and the Docker image always requires it.
 
 ## Does it work outside the UK?
 

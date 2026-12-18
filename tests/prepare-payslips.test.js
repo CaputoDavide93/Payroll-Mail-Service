@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import AdmZip from 'adm-zip';
 import * as XLSX from 'xlsx';
-import { extractZip, parseExcel, protectPdf } from '../src/prepare-payslips.js';
+import { assertUniqueEmails, extractZip, parseExcel, preparePayslips, protectPdf } from '../src/prepare-payslips.js';
 
 function makeZip(entries) {
   const zip = new AdmZip();
@@ -89,5 +89,30 @@ describe('protectPdf', () => {
     execFileSync('qpdf', ['--requires-password', output]);
     execFileSync('qpdf', ['--password=AB123456C', '--show-encryption', output]); // non-zero on a wrong password
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('duplicate recipient emails', () => {
+  const sheet = (rows) => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['EENo', 'FullName', 'NI No', 'Email Address'], ...rows]), 'Employees');
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  };
+
+  it('assertUniqueEmails rejects addresses that differ only by case or spaces', () => {
+    assert.throws(
+      () => assertUniqueEmails([{ email: 'pat@example.com' }, { email: ' Pat@Example.com ' }]),
+      /same email address.*pat@example\.com/
+    );
+    assert.doesNotThrow(() => assertUniqueEmails([{ email: 'a@example.com' }, { email: 'b@example.com' }]));
+  });
+
+  it('preparePayslips refuses the sheet instead of overwriting one employee with another', async () => {
+    const xlsx = sheet([
+      ['E1', 'Ann Smith', 'AB123456C', 'shared@example.com'],
+      ['E2', 'Bob Jones', 'CD234567D', 'Shared@example.com']
+    ]);
+    const zip = makeZip([{ name: 'Ann_Smith.pdf', data: Buffer.from('%PDF-1.4') }]);
+    await assert.rejects(() => preparePayslips(xlsx, zip, ''), /same email address/);
   });
 });

@@ -25,6 +25,9 @@ COPY . .
 
 ENV NODE_ENV=production
 ENV DATA_DIR=/data
+# Listen on all container interfaces so the published port works. The app then refuses to
+# start without APP_PASSWORD, and Compose publishes on 127.0.0.1 unless told otherwise.
+ENV BIND_HOST=0.0.0.0
 EXPOSE 3000
 
 # Persist the SQLite DB and uploaded attachments here. Owned by the unprivileged

@@ -77,20 +77,38 @@ mkdir -p "$APP_DIR"
 cd "$APP_DIR"
 
 # ── Write .env from secret values ─────────────────────────────────────────
+# Every value is written single-quoted so Docker Compose reads it literally. Unquoted, a `$`
+# in a password is expanded by Compose and an unset name expands to nothing, so APP_PASSWORD
+# could silently become blank and switch the login off. A backslash or line break cannot be
+# stored reliably in a Compose .env, so those are refused up front.
+# BEGIN env-writer
+sq="'"
+bs='\'
+env_line() {   # env_line KEY [DEFAULT]: print KEY='value' for a Secrets Manager key
+  local value
+  value=$(jq -r --arg k "$1" --arg d "$${2-}" '.[$k] // $d' <<<"$SECRET")
+  case "$value" in
+    *$'\n'*|*$'\r'*|*"$bs"*)
+      echo "ERROR: secret $1 contains a backslash or a line break, which Docker Compose cannot read back reliably. Choose another value." >&2
+      exit 1 ;;
+  esac
+  printf "%s='%s'\n" "$1" "$${value//$sq/$bs$sq}"
+}
+# END env-writer
+
 umask 077
-cat > .env <<EOF
-SMTP_HOST=$(echo "$SECRET" | jq -r '.SMTP_HOST // "smtp.gmail.com"')
-SMTP_PORT=$(echo "$SECRET" | jq -r '.SMTP_PORT // "465"')
-SMTP_USER=$(echo "$SECRET" | jq -r '.SMTP_USER')
-SMTP_PASS=$(echo "$SECRET" | jq -r '.SMTP_PASS')
-FROM_EMAIL=$(echo "$SECRET" | jq -r '.FROM_EMAIL')
-FROM_NAME=$(echo "$SECRET" | jq -r '.FROM_NAME // "Payroll Team"')
-DAILY_LIMIT=$(echo "$SECRET" | jq -r '.DAILY_LIMIT // "1800"')
-APP_PASSWORD=$(echo "$SECRET" | jq -r '.APP_PASSWORD')
-ANTHROPIC_API_KEY=$(echo "$SECRET" | jq -r '.ANTHROPIC_API_KEY // ""')
-DATA_DIR=/data
-PORT=3000
-EOF
+{
+  env_line SMTP_HOST smtp.gmail.com
+  env_line SMTP_PORT 465
+  env_line SMTP_USER
+  env_line SMTP_PASS
+  env_line FROM_EMAIL
+  env_line FROM_NAME "Payroll Team"
+  env_line DAILY_LIMIT 1800
+  env_line APP_PASSWORD
+  env_line ANTHROPIC_API_KEY
+  printf 'DATA_DIR=/data\nPORT=3000\n'
+} > .env
 chmod 600 .env
 unset SECRET SMTP_PASS APP_PASSWORD
 umask 022

@@ -45,11 +45,11 @@ Protected PDFs are deleted after sending, and runs expire after
 docker logs payroll-mail-service
 ```
 
-Look for a port clash (something else on 3000) or missing variables.
+Look for a port clash (something else on 3000) or missing variables. `Refusing to start: APP_PASSWORD is blank` means the password in `.env` is empty: set it and run `docker compose up -d` again.
 
 ## `npm ci` fails while building `better-sqlite3`
 
-Use Node.js 22. A build on Node 26 failed here. Check with `node -v`.
+Use Node.js 24, the version CI tests. Check with `node -v`.
 
 ## Data is gone after `docker compose down`
 

@@ -18,12 +18,14 @@ saved. After that, the UI is the source of truth for the SMTP settings.
 | `FROM_EMAIL` | Address shown as the sender | `SMTP_USER` |
 | `FROM_NAME` | Name shown as the sender | none |
 | `DAILY_LIMIT` | Maximum emails per rolling 24 hours | `1800` |
-| `APP_PASSWORD` | Locks the web UI. Set it on any server | none (off) |
+| `APP_PASSWORD` | Locks the web UI. Required with Docker Compose, and whenever `BIND_HOST` is not a loopback address: the app refuses to start without it | none (off) |
+| `BIND_HOST` | Address the app listens on. A blank `APP_PASSWORD` is only accepted on loopback. The Docker image sets `0.0.0.0` | `127.0.0.1` |
+| `PUBLISH_HOST` | Compose only: host address the port is published on | `127.0.0.1` |
 | `ANTHROPIC_API_KEY` | Enables AI matching and the pre-flight review | none (off) |
 | `PAYSLIP_DELETE_AFTER_SEND` | Delete each protected PDF once sent | `true` |
 | `PAYSLIP_RETENTION_DAYS` | Delete whole payslip runs this many days after preparation. `0` means never. Runs still sending are kept | `7` |
 | `TRUST_PROXY` | Set to `1` behind one reverse proxy so login throttling sees real client addresses and HSTS is sent over HTTPS | none (off) |
-| `PORT` | Port to serve on. Compose publishes the same port on the host | `3000` |
+| `PORT` | Port to serve on. Compose publishes the same port on the host, on `PUBLISH_HOST` | `3000` |
 | `DATA_DIR` | Database and uploads location. Docker pins it to `/data`, the `mail-data` volume | `data` |
 
 On AWS, the secret's values, including `ANTHROPIC_API_KEY`, reach the container through

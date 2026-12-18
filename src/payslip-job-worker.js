@@ -8,7 +8,7 @@ import { preparePayslips } from './prepare-payslips.js';
     // failed with "No valid PDF files found".
     const excel = Buffer.from(workerData.excel);
     const zip = Buffer.from(workerData.zip);
-    const result = await preparePayslips(excel, zip, workerData.apiKey);
+    const result = await preparePayslips(excel, zip, workerData.apiKey, workerData.runId);
     parentPort.postMessage({ ok: true, result });
   } catch (err) {
     parentPort.postMessage({ ok: false, error: err?.message || String(err) });
