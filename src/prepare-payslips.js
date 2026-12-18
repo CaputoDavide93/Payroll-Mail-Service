@@ -59,6 +59,21 @@ export function parseExcel(buffer) {
   }).filter((r) => r.email && r.name);
 }
 
+// Two employees on one address would overwrite each other in the email-keyed lookup and one
+// of them would get the other's NI number and inbox. Refuse the whole sheet instead.
+export function assertUniqueEmails(recipients) {
+  const seen = new Map();
+  const dupes = new Set();
+  for (const r of recipients) {
+    const key = String(r.email).trim().toLowerCase();
+    if (seen.has(key)) dupes.add(key);
+    else seen.set(key, r);
+  }
+  if (dupes.size > 0) {
+    throw new Error(`The spreadsheet lists the same email address for more than one employee: ${[...dupes].join(', ')}. Give each employee their own address and upload again.`);
+  }
+}
+
 export function extractZip(buffer, destFolder) {
   fs.mkdirSync(destFolder, { recursive: true });
   const zip = new AdmZip(buffer);
@@ -211,6 +226,7 @@ export async function preparePayslips(xlsxBuffer, zipBuffer, apiKey) {
     // 1. Parse recipients from Excel
     const recipients = parseExcel(xlsxBuffer);
     if (recipients.length === 0) throw new Error('No valid recipients found in Excel file.');
+    assertUniqueEmails(recipients);
 
     // 2. Extract PDFs from ZIP
     const extractedFiles = extractZip(zipBuffer, rawDir);
