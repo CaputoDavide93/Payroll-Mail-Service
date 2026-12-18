@@ -81,6 +81,22 @@ describe('HTTP smoke', () => {
     assert.equal((await api(`/api/campaigns/${id}`)).status, 404);
   });
 
+  it('schedules a campaign from the ISO timestamp the browser sends', async () => {
+    const form = new FormData();
+    form.set('name', 'Scheduled');
+    form.set('subject', 'Hello');
+    form.set('body', 'Hi');
+    form.set('scheduled_start', '2031-01-01T09:00:00.000Z'); // new Date(...).toISOString()
+    form.set('recipients', new Blob(['email,name\na@example.com,Ann\n'], { type: 'text/csv' }), 'r.csv');
+    const created = await api('/api/campaigns', { method: 'POST', body: form });
+    assert.equal(created.status, 200, JSON.stringify(await created.clone().json()));
+    const { id } = await created.json();
+    const got = await (await api(`/api/campaigns/${id}`)).json();
+    assert.equal(got.status, 'scheduled');
+    assert.equal(got.scheduled_start, '2031-01-01 09:00:00');
+    await api(`/api/campaigns/${id}`, { method: 'DELETE' });
+  });
+
   it('reads and updates settings as JSON', async () => {
     const r = await api('/api/settings', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ smtp_host: 'smtp.gmail.com' })
