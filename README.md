@@ -54,7 +54,7 @@ front of it if anyone but you can reach it.
 
 ### Install in 3 steps
 
-You need Docker 20+ (or Node.js 22 and `qpdf`) and a Gmail or Google Workspace
+You need Docker 20+ (or Node.js 24 and `qpdf`) and a Gmail or Google Workspace
 account with an [App Password](docs/setup.md#2-create-a-gmail-app-password).
 
 1. **Get the code and start it:**
@@ -62,10 +62,12 @@ account with an [App Password](docs/setup.md#2-create-a-gmail-app-password).
    ```bash
    git clone https://github.com/CaputoDavide93/Payroll-Mail-Service.git
    cd Payroll-Mail-Service
+   cp .env.example .env     # set APP_PASSWORD: the container refuses to start without it
    docker compose up -d --build
    ```
 
-2. **Open <http://localhost:3000>** and click **Settings**.
+2. **Open <http://localhost:3000>**, enter the `APP_PASSWORD` you chose, and click **Settings**.
+   Compose publishes the port on `127.0.0.1` only; see [configuration](docs/configuration.md) to change that.
 3. **Enter your Gmail address and App Password**, press **Send test**, then
    open **Payslips** and upload your Excel sheet and ZIP.
 
@@ -81,7 +83,7 @@ walked through in [docs/setup.md](docs/setup.md). Without Docker: `npm ci && npm
 | 👀 | Review before sending | Matched, unmatched recipients and spare files are listed, so a missing payslip is visible before you press send |
 | 🐢 | Batched sending | Set the batch size and the pause between batches. Defaults of 10 and 60 seconds spread 600 mails over about an hour |
 | 🛟 | Daily cap | A rolling 24-hour limit keeps you inside Gmail and Workspace quotas |
-| 🔁 | Crash-safe resume | SQLite holds every recipient's status. Rows claimed in a batch are marked first, so a crash cannot double-send |
+| 🔁 | Crash-safe resume | SQLite holds every recipient's status. Rows claimed in a batch are marked first, so a crash resumes where it stopped. Delivery is at least once: a crash after the mail server accepts a message but before it is recorded can send that one email again |
 | ⏰ | Scheduling | Start now or at a future time, read in your browser's timezone |
 | 📊 | Live dashboard | Sent, pending and failed counts, a progress bar, pause, resume, stop and retry failed |
 | 📇 | CSV campaigns | Any CSV with an `email` column. Other columns become `{placeholders}` in subject and body, with one shared attachment up to 25 MB |
@@ -127,10 +129,10 @@ one SQLite file holds all state. [docs/how-it-works.md](docs/how-it-works.md) ha
 
 | Environment | Status |
 |---|---|
-| Node.js 22 on Ubuntu with `qpdf` | Tested by CI on every push and pull request |
-| Node.js 22 on macOS (Apple silicon) with `qpdf` 12 | Test suite and screenshot script run here |
+| Node.js 24 on Ubuntu with `qpdf` | Tested by CI on every push and pull request |
+| Node.js 22 | Allowed by `engines` in `package.json`, not covered by CI |
 | Docker image on Docker Desktop for Mac (Apple silicon) | Image builds, the app answers on its port, `qpdf` is present |
-| Node.js 26 | `npm ci` failed to build `better-sqlite3` here, so stay on 22 |
+| Node.js 26 on macOS (Apple silicon) with `qpdf` 12 | `npm ci` and the test suite passed on 26.15; not covered by CI |
 | Gmail and Google Workspace over SMTP (465, 587) | The design target, not re-tested against a live account in this review |
 | AWS with Terraform | Not applied in this review: unverified |
 | Windows, other Linux distributions, other mail providers | Unverified. Reports welcome, see [Contributing](#-contributing) |

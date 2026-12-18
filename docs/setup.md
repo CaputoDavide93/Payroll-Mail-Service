@@ -7,7 +7,7 @@ plus the time Google takes to issue an App Password.
 
 | You need | Notes |
 |---|---|
-| Docker 20+ | Recommended. Without it, use Node.js 22 and `qpdf` instead |
+| Docker 20+ | Recommended. Without it, use Node.js 24 and `qpdf` instead |
 | A Gmail or Google Workspace account | 2-Step Verification must be on, to create an App Password |
 | A sender address | Usually the same account. Workspace can use `smtp-relay.gmail.com` |
 | Your payroll export | An Excel sheet and a ZIP of PDFs, see [payslips.md](payslips.md#excel-format) |
@@ -21,11 +21,12 @@ Check Google's current figures and set `DAILY_LIMIT` below them.
 ```bash
 git clone https://github.com/CaputoDavide93/Payroll-Mail-Service.git
 cd Payroll-Mail-Service
-cp .env.example .env     # optional: you can configure everything in the web UI
+cp .env.example .env     # set APP_PASSWORD (required); SMTP details can be set in the web UI
 docker compose up -d --build
 ```
 
-Open <http://localhost:3000>. To stop it, run `docker compose down`. The database
+Open <http://localhost:3000> and sign in with your `APP_PASSWORD`. Compose publishes the
+port on `127.0.0.1`, so only this machine can reach it; set `PUBLISH_HOST` to change that. To stop it, run `docker compose down`. The database
 and uploads live in the `mail-data` Docker volume, which `down` keeps. Only
 `docker compose down -v` deletes it.
 
@@ -36,7 +37,9 @@ npm ci
 npm start        # needs qpdf on PATH for payslips: brew install qpdf / apt install qpdf
 ```
 
-`npm start` does not read `.env`. Export variables in your shell instead.
+`npm start` does not read `.env`. Export variables in your shell instead. It listens on
+`127.0.0.1` and accepts a blank `APP_PASSWORD` there; set `BIND_HOST` to anything else and
+the app refuses to start without a password.
 
 ## 2. Create a Gmail App Password
 

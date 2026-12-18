@@ -96,3 +96,39 @@ describe('HTTP smoke', () => {
     assert.equal((await api('/api/payslips/runs')).status, 200);
   });
 });
+
+describe('startup bind guard', () => {
+  const boot = (env) => new Promise((resolve) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bind-'));
+    const c = spawn(process.execPath, ['server.js'], {
+      env: { PATH: process.env.PATH, DATA_DIR: dir, PORT: '0', ...env }, stdio: ['ignore', 'pipe', 'pipe']
+    });
+    let err = '';
+    c.stderr.on('data', (d) => { err += d; });
+    const timer = setTimeout(() => c.kill('SIGKILL'), 4000);
+    c.on('exit', (code) => { clearTimeout(timer); fs.rmSync(dir, { recursive: true, force: true }); resolve({ code, err }); });
+    // A server that started properly never exits on its own: stop it once it has had time to fail.
+    setTimeout(() => c.kill('SIGTERM'), 2500);
+  });
+
+  it('refuses a blank APP_PASSWORD on a non-loopback address', async () => {
+    const r = await boot({ BIND_HOST: '0.0.0.0' });
+    assert.equal(r.code, 1);
+    assert.match(r.err, /APP_PASSWORD is blank/);
+  });
+
+  it('refuses a blank APP_PASSWORD when BIND_HOST names a LAN address', async () => {
+    assert.equal((await boot({ BIND_HOST: '192.0.2.10', APP_PASSWORD: '' })).code, 1);
+  });
+
+  it('starts with a blank APP_PASSWORD on loopback (the npm start default)', async () => {
+    const r = await boot({});
+    assert.notEqual(r.code, 1);
+    assert.doesNotMatch(r.err, /Refusing to start/);
+  });
+
+  it('starts on a non-loopback address when a password is set', async () => {
+    const r = await boot({ BIND_HOST: '0.0.0.0', APP_PASSWORD: 'x' });
+    assert.doesNotMatch(r.err, /Refusing to start/);
+  });
+});

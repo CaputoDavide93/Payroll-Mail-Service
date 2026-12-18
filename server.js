@@ -20,10 +20,21 @@ import { getAnthropicApiKey } from './src/settings.js';
 import XLSX from 'xlsx';
 import { Worker } from 'node:worker_threads';
 import { toSqlTime } from './src/time.js';
+import { assertSafeBind } from './src/bind-guard.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
 const APP_PASSWORD = process.env.APP_PASSWORD || '';
+// Loopback by default: `npm start` serves this machine only. The Docker image sets
+// BIND_HOST=0.0.0.0 (the published port is what limits exposure) and so needs a password.
+const BIND_HOST = process.env.BIND_HOST || '127.0.0.1';
+
+try {
+  assertSafeBind(BIND_HOST, APP_PASSWORD);
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
 
 seedFromEnv();
 
@@ -456,10 +467,10 @@ app.delete('/api/payslips/runs/:runId', wrap((req, res) => {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-const server = app.listen(PORT, () => {
-  console.log(`Payroll Mail Service listening on http://localhost:${PORT}`);
-  if (APP_PASSWORD) console.log('Password protection is ENABLED.')
-  else console.warn('WARNING: APP_PASSWORD is not set — the API is unprotected. Set APP_PASSWORD in production.')
+const server = app.listen(PORT, BIND_HOST, () => {
+  console.log(`Payroll Mail Service listening on http://${BIND_HOST}:${PORT}`);
+  if (APP_PASSWORD) console.log('Password protection is ENABLED.');
+  else console.warn('WARNING: APP_PASSWORD is not set. The API is unprotected and bound to loopback only.');
   startWorker();
   purgeRuns();
 });
