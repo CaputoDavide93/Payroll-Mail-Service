@@ -14,11 +14,11 @@ import {
   campaignStats, failedRecipients, deleteCampaign, requeueFailed, firstRecipient
 } from './src/campaigns.js';
 import { startWorker, stopWorker } from './src/worker.js';
-import { preflightCheck, listRuns, deleteRun, deleteAllRuns, purgeExpiredRuns, RETENTION_DAYS, PAYSLIPS_DIR } from './src/prepare-payslips.js';
+import { preflightCheck, listRuns, deleteRun, deleteAllRuns, purgeExpiredRuns, purgeLeftovers, RETENTION_DAYS, PAYSLIPS_DIR } from './src/prepare-payslips.js';
 import { hasPendingAttachmentUnder } from './src/campaigns.js';
 import { getAnthropicApiKey } from './src/settings.js';
 import XLSX from 'xlsx';
-import { Worker } from 'node:worker_threads';
+import { runPayslipJob } from './src/run-payslip-job.js';
 import { toSqlTime } from './src/time.js';
 import { assertSafeBind } from './src/bind-guard.js';
 
@@ -331,36 +331,6 @@ function assertRunFilesPresent(outcome) {
   }
 }
 
-// Run the heavy payslip preparation pipeline off the main thread so long jobs don't block
-// the event loop. Returns the pipeline outcome or throws if the worker fails.
-function runPayslipJob(excelBuffer, zipBuffer, apiKey) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./src/payslip-job-worker.js', import.meta.url), {
-      workerData: { excel: excelBuffer, zip: zipBuffer, apiKey }
-    });
-
-    const timeout = setTimeout(() => {
-      worker.terminate().catch(() => {});
-      reject(new Error('Payslip preparation timed out. Please try a smaller batch.'));
-    }, 120_000); // 2 minutes
-
-    worker.once('message', (msg) => {
-      clearTimeout(timeout);
-      if (msg?.ok) return resolve(msg.result);
-      reject(new Error(msg?.error || 'Payslip preparation failed.'));
-    });
-
-    worker.once('error', (err) => {
-      clearTimeout(timeout);
-      reject(err);
-    });
-
-    worker.once('exit', (code) => {
-      if (code !== 0) reject(new Error('Payslip preparation worker exited unexpectedly.'));
-    });
-  });
-}
-
 // Step 1: Upload Excel + ZIP, run AI-match + protect pipeline.
 app.post('/api/payslips/prepare', payslipsUpload.fields([
   { name: 'excel', maxCount: 1 },
@@ -472,8 +442,19 @@ const server = app.listen(PORT, BIND_HOST, () => {
   if (APP_PASSWORD) console.log('Password protection is ENABLED.');
   else console.warn('WARNING: APP_PASSWORD is not set. The API is unprotected and bound to loopback only.');
   startWorker();
+  recoverLeftovers();
   purgeRuns();
 });
+
+// Startup: delete unprotected PDFs and qpdf job files a crash or killed job left behind.
+function recoverLeftovers() {
+  try {
+    const n = purgeLeftovers();
+    if (n > 0) console.log(`Startup cleanup: removed leftovers from ${n} unfinished payslip run(s).`);
+  } catch (err) {
+    console.error('Startup cleanup failed:', err.message);
+  }
+}
 
 // Retention: drop payslip runs older than PAYSLIP_RETENTION_DAYS (unless still being sent).
 function purgeRuns() {

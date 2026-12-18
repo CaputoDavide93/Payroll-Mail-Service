@@ -103,11 +103,13 @@ export function extractZip(buffer, destFolder) {
   return extracted;
 }
 
-export async function protectPdf(inputPath, outputPath, password) {
+export async function protectPdf(inputPath, outputPath, password, jobDir = os.tmpdir()) {
   // Pass the passwords via a chmod-600 JSON job file so the NI-number password never appears
   // in process arguments (visible via ps / /proc/PID/cmdline). qpdf 12.3 on some platforms no
   // longer expands @argfiles, so the job file is the portable way to keep them out of argv.
-  const jobfile = path.join(os.tmpdir(), `qpdf-${randomBytes(12).toString('hex')}.json`);
+  // jobDir is inside the run's folder when called from preparePayslips, so removing the run
+  // (timeout, crash, startup recovery) removes the job file with it.
+  const jobfile = path.join(jobDir, `qpdf-${randomBytes(12).toString('hex')}.json`);
   const job = {
     inputFile: inputPath,
     outputFile: outputPath,
@@ -115,7 +117,7 @@ export async function protectPdf(inputPath, outputPath, password) {
   };
   fs.writeFileSync(jobfile, JSON.stringify(job), { mode: 0o600 });
   try {
-    await execFileAsync('qpdf', [`--job-json-file=${jobfile}`]);
+    await execFileAsync('qpdf', [`--job-json-file=${jobfile}`], { timeout: QPDF_TIMEOUT_MS });
   } catch {
     // Don't propagate qpdf's raw error — it may echo the jobfile/inputs.
     // Remove any partial output file qpdf may have created before throwing.
@@ -125,6 +127,8 @@ export async function protectPdf(inputPath, outputPath, password) {
     try { fs.unlinkSync(jobfile); } catch { /* ignore */ }
   }
 }
+
+const QPDF_TIMEOUT_MS = 60_000;
 
 const PREFLIGHT_BATCH_SIZE = 100;
 
@@ -210,15 +214,21 @@ If no issues found: {"issues":[],"all_clear":true,"summary":"All assignments loo
  * Full pipeline: parse Excel + extract ZIP → AI-match → protect each PDF.
  * NI numbers are used internally for protection and NEVER returned in results.
  */
-export async function preparePayslips(xlsxBuffer, zipBuffer, apiKey) {
+// Collision-resistant run ID: timestamp + 4 random bytes. The caller may mint it first so it
+// can remove the run's folder itself if this pipeline is killed part-way (see run-payslip-job.js).
+export function newRunId() {
+  return Date.now().toString(36) + randomBytes(4).toString('hex');
+}
+
+export async function preparePayslips(xlsxBuffer, zipBuffer, apiKey, runId = newRunId()) {
   await assertQpdf();
 
-  // Collision-resistant run ID: timestamp + 4 random bytes
-  const runId = Date.now().toString(36) + randomBytes(4).toString('hex');
   const rawDir = path.join(PAYSLIPS_DIR, runId, 'raw');
   const protectedDir = path.join(PAYSLIPS_DIR, runId, 'protected');
+  const jobDir = path.join(PAYSLIPS_DIR, runId, 'jobs');
   fs.mkdirSync(rawDir, { recursive: true });
   fs.mkdirSync(protectedDir, { recursive: true });
+  fs.mkdirSync(jobDir, { recursive: true, mode: 0o700 });
 
   let extractionDone = false;
   const results = [];
@@ -255,7 +265,7 @@ export async function preparePayslips(xlsxBuffer, zipBuffer, apiKey) {
       const outName = path.basename(m.filename, '.pdf') + '_protected.pdf';
       const outPath = path.join(protectedDir, outName);
       try {
-        await protectPdf(m.path, outPath, rec.ni_no);
+        await protectPdf(m.path, outPath, rec.ni_no, jobDir);
         // NI No is NOT included in results — it's only used for protection above
         results.push({
           email: m.email,
@@ -271,6 +281,7 @@ export async function preparePayslips(xlsxBuffer, zipBuffer, apiKey) {
 
     return { results, unmatched, unmatched_files, protect_errors, ai_errors, run_id: runId };
   } finally {
+    fs.rmSync(jobDir, { recursive: true, force: true });
     // Always delete raw (unprotected) PDFs once extraction is done — reduces PII on disk.
     // If extraction never started, clean up the empty run directory instead.
     if (extractionDone) {
@@ -319,6 +330,43 @@ export function deleteRun(runId) {
     if (err.code === 'ENOENT') throw new Error('Run not found.');
     throw err;
   }
+}
+
+// Remove one run folder (raw PDFs, protected PDFs, job files). Safe to call for a run that
+// never got created. Used by the parent when a preparation job times out or dies.
+export function discardRun(runId) {
+  if (!/^[a-z0-9]+$/.test(String(runId))) throw new Error('Invalid run_id.');
+  fs.rmSync(path.join(PAYSLIPS_DIR, runId), { recursive: true, force: true });
+}
+
+// Startup recovery. Nothing can be mid-preparation when the process has just started, so any
+// `raw` (unprotected PDFs) or `jobs` (qpdf job files holding NI numbers) folder left by a
+// crash or a killed worker is garbage, and so is a run that never produced results.json.
+// Also sweeps qpdf job files that older versions left in the OS temp folder.
+// Returns the number of run folders touched.
+export function purgeLeftovers() {
+  let touched = 0;
+  if (fs.existsSync(PAYSLIPS_DIR)) {
+    for (const d of fs.readdirSync(PAYSLIPS_DIR, { withFileTypes: true })) {
+      if (!d.isDirectory()) continue;
+      const runPath = path.join(PAYSLIPS_DIR, d.name);
+      if (!fs.existsSync(path.join(runPath, 'results.json'))) {
+        fs.rmSync(runPath, { recursive: true, force: true });
+        touched++;
+        continue;
+      }
+      for (const sub of ['raw', 'jobs']) {
+        const p = path.join(runPath, sub);
+        if (fs.existsSync(p)) { fs.rmSync(p, { recursive: true, force: true }); touched++; }
+      }
+    }
+  }
+  try {
+    for (const f of fs.readdirSync(os.tmpdir())) {
+      if (/^qpdf-[0-9a-f]{24}\.json$/.test(f)) fs.rmSync(path.join(os.tmpdir(), f), { force: true });
+    }
+  } catch { /* tmp folder unreadable: nothing to sweep */ }
+  return touched;
 }
 
 export function deleteAllRuns() {
