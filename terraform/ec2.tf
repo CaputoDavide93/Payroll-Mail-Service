@@ -83,7 +83,7 @@ resource "aws_instance" "this" {
   }
 
   metadata_options {
-    http_tokens   = "required" # IMDSv2 only (matches the live instance)
+    http_tokens   = "required" # IMDSv2 only
     http_endpoint = "enabled"
   }
 
@@ -104,15 +104,14 @@ resource "aws_instance" "this" {
   })
 
   # A user_data change stops/starts the instance in place (data on the root volume is
-  # kept) but cloud-init won't re-run it: re-run it via SSM (see impl notes / scripts/deploy.sh).
+  # kept) but cloud-init won't re-run it: re-run it via SSM (scripts/deploy.sh does this).
   user_data_replace_on_change = false
 
   lifecycle {
     # The root volume holds the SQLite DB and payslip runs (delete_on_termination = true),
     # so a newer AMI must never force a replacement. Rebuild deliberately instead.
-    # key_name: instances created before the SSH key pair was removed still carry one, and
-    # changing it forces a replacement. There is no SSH; use SSM Session Manager.
-    ignore_changes = [ami, key_name]
+    # There is no SSH key pair; use SSM Session Manager.
+    ignore_changes = [ami]
   }
 
   tags = {

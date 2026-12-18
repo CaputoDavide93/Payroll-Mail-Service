@@ -1,5 +1,5 @@
 #!/bin/bash
-# Idempotent: runs at first boot, and can be re-run on a live instance via SSM
+# Idempotent: runs at first boot, and can be re-run on a running instance via SSM
 # (fetch it from IMDS and pipe to bash) to pick up changes to this template.
 set -euo pipefail
 exec > >(tee -a /var/log/user-data.log) 2>&1
@@ -52,27 +52,14 @@ done
 
 APP_DIR="/opt/payroll-mail"
 
-# Reuse whatever volume currently holds /data (the SQLite DB + payslip runs). On the
-# git-clone deploy it is payroll-mail_mail-data; never silently start on an empty one.
+# Reuse whatever volume currently holds /data (the SQLite DB + payslip runs); the default
+# is payroll-mail_mail-data. Never silently start on an empty one.
 DATA_VOLUME=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' payroll-mail-service 2>/dev/null || true)
 DATA_VOLUME="$${DATA_VOLUME:-payroll-mail_mail-data}"
 docker volume create "$DATA_VOLUME" >/dev/null
 echo "DATA_VOLUME=$DATA_VOLUME" > /etc/payroll-mail.conf
 echo "Data volume: $DATA_VOLUME"
 
-# ── Migrate from the old git-clone deploy ─────────────────────────────────
-# Older instances cloned the source into $APP_DIR and built on the box. Keep that
-# checkout (for rollback) and the image it built, tagged payroll-mail-service:pre-ecr.
-if [ -d "$APP_DIR/.git" ]; then
-  LEGACY_DIR="/opt/payroll-mail-legacy-src-$(date -u +%Y%m%d%H%M%S)"
-  echo "Legacy git checkout found — moving it to $LEGACY_DIR"
-  OLD_IMAGE=$(docker inspect --format '{{.Image}}' payroll-mail-service 2>/dev/null || true)
-  if [ -n "$OLD_IMAGE" ]; then
-    docker tag "$OLD_IMAGE" payroll-mail-service:pre-ecr
-    echo "Tagged running image as payroll-mail-service:pre-ecr"
-  fi
-  mv "$APP_DIR" "$LEGACY_DIR"
-fi
 mkdir -p "$APP_DIR"
 cd "$APP_DIR"
 
@@ -365,16 +352,9 @@ fi
 
 PREVIOUS=$(docker inspect --format '{{.Config.Image}}' payroll-mail-service 2>/dev/null || true)
 
-# The image runs as the unprivileged node user (uid 1000); volumes created by the
-# old root image need a one-off chown. Cheap and idempotent.
+# The image runs as the unprivileged node user (uid 1000); volumes created by an
+# earlier root-run image need a one-off chown. Cheap and idempotent.
 docker run --rm --user root --entrypoint chown -v "$DATA_VOLUME:/data" "$IMAGE" -R 1000:1000 /data
-
-# A container with this name from another compose project (the old git deploy) would
-# block `up`; its data lives on in $DATA_VOLUME.
-PROJECT=$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' payroll-mail-service 2>/dev/null || true)
-if [ -n "$PROJECT" ] && [ "$PROJECT" != "payroll-mail" ]; then
-  docker rm -f payroll-mail-service
-fi
 
 write_override() {
   printf 'services:\n  mail-service:\n    image: %s\n' "$1" > docker-compose.override.yml

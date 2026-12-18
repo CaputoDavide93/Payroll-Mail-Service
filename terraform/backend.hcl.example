@@ -1,0 +1,4 @@
+# Copy to backend.hcl (git-ignored) and fill in the values terraform/bootstrap printed.
+bucket         = "payroll-mail-tf-state-123456789012"   # replace with your account ID
+region         = "eu-west-1"                            # the region you ran bootstrap in
+dynamodb_table = "payroll-mail-tf-locks"

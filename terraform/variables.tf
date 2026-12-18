@@ -1,10 +1,6 @@
 variable "aws_region" {
   type    = string
   default = "eu-west-1"
-  validation {
-    condition     = var.aws_region == "eu-west-1"
-    error_message = "This project must be deployed to eu-west-1 only."
-  }
 }
 
 variable "allowed_account_ids" {
@@ -20,7 +16,7 @@ variable "aws_profile" {
 
 variable "environment" {
   type    = string
-  default = "prod"
+  default = "default"
 }
 
 variable "instance_type" {
