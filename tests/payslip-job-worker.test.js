@@ -7,7 +7,7 @@ import * as XLSX from 'xlsx';
 
 // Buffers passed as workerData arrive in the thread as plain Uint8Arrays.
 // This runs the real worker the way server.js does, so the ZIP and Excel
-// readers see exactly what they see in production.
+// readers see exactly what they see in a real run.
 function runWorker(excel, zip) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('../src/payslip-job-worker.js', import.meta.url), {

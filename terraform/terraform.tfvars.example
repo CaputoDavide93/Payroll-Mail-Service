@@ -10,12 +10,12 @@
 #   export TF_VAR_anthropic_api_key="sk-ant-..."   # optional
 #
 # After apply, secrets live in:
-#   AWS Secrets Manager → payroll-mail-service/prod/config
+#   AWS Secrets Manager → payroll-mail-service/<environment>/config
 # The EC2 instance fetches them automatically at boot via its IAM role.
 
 aws_region  = "eu-west-1"
 aws_profile = "default"
-environment = "prod"
+environment = "default"
 
 instance_type       = "t3.micro"
 root_volume_size_gb = 20

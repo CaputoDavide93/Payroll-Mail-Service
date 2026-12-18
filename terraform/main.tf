@@ -1,14 +1,14 @@
 # =============================================================================
-# Payroll Mail Service — EC2 deployment (eu-west-1)
+# Payroll Mail Service — EC2 deployment (default region eu-west-1)
 # =============================================================================
-# Single t3.micro with Elastic IP at https://<domain_name> (office IPs
+# Single t3.micro with Elastic IP at https://<domain_name> (allowed IPs
 # only). nginx on the instance terminates TLS with a Let's Encrypt certificate.
 # The instance pulls its image from ECR (scripts/deploy.sh builds and pushes it).
 # Secrets stored in AWS Secrets Manager. Keep it stopped between pay runs.
 #
 # First-time setup:
 #   1. cd terraform/bootstrap && terraform init && terraform apply && cd ..
-#   2. set the state bucket name in the backend block below, then: terraform init
+#   2. cp backend.hcl.example backend.hcl, set the bucket it names, then: terraform init -backend-config=backend.hcl
 #   3. cp terraform.tfvars.example terraform.tfvars  # fill in non-secret vars
 #   4. Set secrets as env vars (never in files):
 #        export TF_VAR_app_password="your-ui-password"  # gitleaks:allow (placeholder)
@@ -21,7 +21,7 @@
 #   7. ../scripts/deploy.sh   # build + push the image to ECR and roll the instance
 #
 # After apply:
-#   - Secrets are in AWS Secrets Manager (payroll-mail-service/prod/config)
+#   - Secrets are in AWS Secrets Manager (payroll-mail-service/<environment>/config)
 #   - The EC2 instance fetches them at boot via its IAM role
 #   - There is no SSH: open a shell with `aws ssm start-session --target <instance_id>`
 # =============================================================================
@@ -37,14 +37,11 @@ terraform {
   }
 
   backend "s3" {
-    # Backends cannot use variables: replace 123456789012 with your AWS account
-    # ID (the bucket terraform/bootstrap created), or pass
-    # -backend-config="bucket=..." to terraform init.
-    bucket         = "payroll-mail-tf-state-123456789012"
-    key            = "payroll-mail-service/terraform.tfstate"
-    region         = "eu-west-1"
-    dynamodb_table = "payroll-mail-tf-locks"
-    encrypt        = true
+    # Backends cannot use variables, so the account-specific values are passed at init:
+    #   terraform init -backend-config=backend.hcl
+    # Copy backend.hcl.example to backend.hcl (git-ignored) and fill it in.
+    key     = "payroll-mail-service/terraform.tfstate"
+    encrypt = true
   }
 }
 

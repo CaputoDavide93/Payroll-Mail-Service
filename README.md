@@ -54,6 +54,8 @@ front of it if anyone but you can reach it.
 
 ### Install in 3 steps
 
+This is a self-hosted project: you run it yourself, and the repository holds no running service.
+
 You need Docker 20+ (or Node.js 24 and `qpdf`) and a Gmail or Google Workspace
 account with an [App Password](docs/setup.md#2-create-a-gmail-app-password).
 

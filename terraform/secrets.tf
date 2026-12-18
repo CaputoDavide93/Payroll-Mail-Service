@@ -29,7 +29,7 @@ resource "aws_secretsmanager_secret_version" "app_config" {
   })
 
   # Values are managed out-of-band in Secrets Manager. Without this, an apply run
-  # without the TF_VAR_* secrets set would overwrite the live secret with blanks.
+  # without the TF_VAR_* secrets set would overwrite the stored secret with blanks.
   lifecycle {
     ignore_changes = [secret_string]
   }

@@ -1,6 +1,6 @@
 # 📦 Deployment
 
-The app is one container. Run it anywhere Docker runs. Batches keep sending while your
+This is a self-hosted project: you deploy it yourself, and nothing in this repository points at a running service. The app is one container. Run it anywhere Docker runs. Batches keep sending while your
 laptop is closed, so a small always-on machine suits it better than a laptop.
 
 > `APP_PASSWORD` is required: the container refuses to start without it. Compose publishes
@@ -49,15 +49,15 @@ address ranges, with TLS ended on the box.
 | `terraform/ec2.tf` | Instance, security group (443 and 80 from `office_cidrs` only, no SSH: use SSM Session Manager), Elastic IP |
 | `terraform/ecr.tf` | ECR repo with scan on push. Keeps `:latest` and `:base`, expires untagged images after 7 days |
 | `terraform/dns.tf` | A record for `domain_name` in `hosted_zone`, pointing at the Elastic IP |
-| `terraform/secrets.tf` | App secret in Secrets Manager (Terraform never overwrites live values), IAM for ECR pull, SSM and the ACME TXT record |
+| `terraform/secrets.tf` | App secret in Secrets Manager (Terraform never overwrites stored values), IAM for ECR pull, SSM and the ACME TXT record |
 | `terraform/user_data.sh.tpl` | Boot script: waits for secrets, writes `.env`, starts the app and nginx, installs `payroll-cert` (issue and renew, twice daily) and `payroll-update` (pull a tag, health-check, roll back on failure) |
 | `scripts/deploy.sh` | Builds and pushes the image, then rolls the instance to the new git SHA over SSM. `scripts/deploy.sh --roll <tag>` rolls back |
 
 ```bash
 cd terraform/bootstrap && terraform init && terraform apply && cd ..
-# set the state bucket in main.tf (or: terraform init -backend-config="bucket=...")
+cp backend.hcl.example backend.hcl              # the state bucket and lock table from bootstrap
 cp terraform.tfvars.example terraform.tfvars    # office_cidrs, hosted_zone, domain_name
-terraform init && terraform apply
+terraform init -backend-config=backend.hcl && terraform apply
 ../scripts/deploy.sh                            # build, push to ECR, roll the instance
 ```
 
