@@ -21,17 +21,34 @@ function sanitize(s) {
   return String(s).replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 200);
 }
 
-function fuzzyMatch(name, filenames, usedFiles) {
-  const parts = normStr(name).split(/\s+/).filter(Boolean);
+// Whole-token set of a name or a file name (extension dropped). "Joanne_Smith.pdf" gives
+// {joanne, smith}; it never contains "ann", so "Ann Smith" cannot match it.
+function nameTokens(s) {
+  return normStr(s).split(/\s+/).filter(Boolean);
+}
+function fileTokens(filename) {
+  return nameTokens(path.basename(filename, path.extname(filename)));
+}
+const sameSet = (a, b) => a.length === b.length && a.every((t) => b.includes(t));
+
+// Pair a name with a file by whole name tokens only. Returns the filename, or null when there
+// is no match OR the match is not unique: a payslip must never go to a guessed person, so
+// anything ambiguous is left unmatched for a human to resolve.
+//  1. A file whose tokens are exactly the name's tokens wins, if it is the only one.
+//  2. Otherwise a file that contains every name token plus extras (e.g. a month) counts,
+//     but only if it is the only one and is not the exact file of another recipient.
+export function fuzzyMatch(name, filenames, usedFiles = new Set(), allNames = []) {
+  const parts = [...new Set(nameTokens(name))];
   if (parts.length === 0) return null;
-  const candidates = filenames.filter((f) => {
-    if (usedFiles.has(f)) return false;
-    const nf = normStr(f);
-    return parts.every((p) => nf.includes(p));
-  });
-  if (candidates.length === 1) return candidates[0];
-  if (candidates.length > 1) return candidates.sort((a, b) => a.length - b.length)[0];
-  return null;
+  const free = filenames.filter((f) => !usedFiles.has(f)).map((f) => ({ f, tokens: fileTokens(f) }));
+  const exact = free.filter(({ tokens }) => sameSet(parts, [...new Set(tokens)]));
+  if (exact.length === 1) return exact[0].f;
+  if (exact.length > 1) return null;
+
+  const otherSets = allNames.map((n) => [...new Set(nameTokens(n))]).filter((t) => t.length > 0 && !sameSet(t, parts));
+  const loose = free.filter(({ tokens }) => parts.every((p) => tokens.includes(p))
+    && !otherSets.some((t) => sameSet(t, [...new Set(tokens)])));
+  return loose.length === 1 ? loose[0].f : null;
 }
 
 const AI_TIMEOUT_MS = 30_000;
@@ -113,6 +130,7 @@ export async function matchAttachments(recipients, folderPath, apiKey) {
   const matched = [];
   const unmatched = [];
   const usedFiles = new Set();
+  const allNames = recipients.map((r) => r.name);
 
   for (const recipient of recipients) {
     const emailKey = recipient.email.toLowerCase();
@@ -128,7 +146,7 @@ export async function matchAttachments(recipients, folderPath, apiKey) {
 
     // 2. Fuzzy fallback — skips already-used files internally
     if (!filename) {
-      filename = fuzzyMatch(recipient.name, files, usedFiles);
+      filename = fuzzyMatch(recipient.name, files, usedFiles, allNames);
       if (filename) confidence = 'medium';
     }
 
