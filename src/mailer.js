@@ -16,6 +16,9 @@ export function buildTransport() {
     host: s.smtp_host,
     port: s.smtp_port,
     secure: !!s.smtp_secure, // true for 465, false for 587 (STARTTLS)
+    // On STARTTLS ports never fall back to plain text: fail the send instead of mailing
+    // payslips and the app password in the clear.
+    requireTLS: !s.smtp_secure,
     auth: { user: s.smtp_user, pass: s.smtp_pass },
     pool: true,
     maxConnections: 1,

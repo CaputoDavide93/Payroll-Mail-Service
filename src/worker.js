@@ -53,6 +53,15 @@ const resetToPendingStmt = db.prepare(
   "UPDATE recipients SET status='pending' WHERE id = ?"
 );
 
+// Return rows this tick claimed but did not finish to 'pending'. Rows already marked
+// sent or failed are left alone.
+function releaseClaims(rows) {
+  for (const r of rows) {
+    try { releaseStmt.run(r.id); } catch (e) { log('could not release claim:', e.message); }
+  }
+}
+const releaseStmt = db.prepare("UPDATE recipients SET status='pending' WHERE id = ? AND status='sending'");
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function trySend(transport, campaign, recipient, fromHeader) {
@@ -70,10 +79,11 @@ async function trySend(transport, campaign, recipient, fromHeader) {
   return { ok: false, error: lastErr?.message || 'unknown error' };
 }
 
-async function tick() {
+export async function tick() {
   if (running || stopping) return;
   running = true;
   let transport;
+  let batch = [];
   try {
     const settings = getSettings();
     if (!settings.smtp_host || !settings.smtp_user || !settings.smtp_pass) return;
@@ -95,19 +105,30 @@ async function tick() {
 
     const batchSize = Math.min(campaign.batch_size, remainingToday);
 
+    // Build the transport BEFORE claiming rows: it throws when SMTP is unusable (host no longer
+    // on the allowlist, settings cleared), and nothing may be left claimed 'sending' then.
+    try {
+      transport = buildTransport();
+    } catch (err) {
+      log(`campaign ${campaign.id}: SMTP is unusable (${err.message}); retrying in 1 minute`);
+      setStatus(campaign.id, 'running', { next_batch_at: isoIn(60) });
+      return;
+    }
+
     // Atomic claim — marks rows 'sending' before we start sending, so a crash
     // mid-batch leaves them in 'sending' (recovered to 'pending' on next boot)
     // rather than still 'pending' (which would cause double-send).
-    const batch = claimBatch(campaign.id, batchSize);
+    batch = claimBatch(campaign.id, batchSize);
 
     if (batch.length === 0) {
       const stats = campaignStats(campaign.id);
+      // Never complete while anything is still waiting or claimed.
+      if (stats.pending + stats.sending > 0) return;
       setStatus(campaign.id, 'completed', { next_batch_at: null });
       log(`campaign ${campaign.id} completed — sent ${stats.sent}, failed ${stats.failed}`);
       return;
     }
 
-    transport = buildTransport();
     const fromHeader = fromHeaderFor(campaign);
     log(`campaign ${campaign.id}: sending batch of ${batch.length}`);
 
@@ -135,6 +156,9 @@ async function tick() {
   } catch (err) {
     log('tick error:', err.message);
   } finally {
+    // Anything still claimed 'sending' by this tick was never attempted (an error ended the
+    // tick early): hand it back so it is retried and the campaign cannot complete without it.
+    releaseClaims(batch);
     if (transport) { try { transport.close(); } catch { /* ignore */ } }
     running = false;
   }

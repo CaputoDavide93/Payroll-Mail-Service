@@ -8,3 +8,5 @@ terraform
 tests
 scripts
 *.pem
+.env.*
+*.key

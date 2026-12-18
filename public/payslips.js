@@ -116,13 +116,15 @@ function el(tag, cls, text) {
 let preparing = false;
 $('#prepareBtn').addEventListener('click', async () => {
   if (preparing) return;
-  preparing = true;
   const excelFile = $('#excelFile').files[0];
   const zipFile = $('#zipFile').files[0];
   const st = $('#prepareStatus');
 
+  // Validate before taking the "busy" flag: these early returns used to leave it set forever.
   if (!excelFile) { st.className = 'status err'; st.textContent = 'Please select the Excel file.'; return; }
   if (!zipFile) { st.className = 'status err'; st.textContent = 'Please select the ZIP file.'; return; }
+
+  preparing = true;
 
   st.className = 'status'; st.textContent = 'Uploading and processing… this may take a moment.';
   $('#prepareBtn').disabled = true;
@@ -247,7 +249,7 @@ $('#preflightBtn').addEventListener('click', async () => {
     if (data.skipped) {
       const box = el('div', 'preflight-box preflight-ok');
       box.appendChild(el('strong', null, 'Pre-flight check skipped'));
-      box.appendChild(el('p', null, 'No ANTHROPIC_API_KEY configured — set it in Settings to enable AI review.'));
+      box.appendChild(el('p', null, 'No ANTHROPIC_API_KEY configured — set it in the server environment and restart to enable AI review.'));
       container.appendChild(box);
       return;
     }

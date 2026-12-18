@@ -33,11 +33,6 @@ variable "root_volume_size_gb" {
   default = 20
 }
 
-variable "ssh_cidr" {
-  type        = string
-  description = "CIDR allowed SSH (port 22). No default: set it to the office IP, e.g. \"203.0.113.10/32\". Prefer SSM Session Manager."
-}
-
 variable "office_cidrs" {
   type        = list(string)
   description = "CIDRs allowed to reach the instance on 443/80 (your office IPs). No default."

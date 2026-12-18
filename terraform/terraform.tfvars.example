@@ -20,11 +20,8 @@ environment = "prod"
 instance_type       = "t3.micro"
 root_volume_size_gb = 20
 
-# Restrict SSH to your IP — find it: curl -s https://checkip.amazonaws.com
-# (no default; prefer SSM Session Manager)
-ssh_cidr = "203.0.113.10/32"
-
-# HTTPS access to the instance (required: your office IPs)
+# HTTPS access to the instance (required: your office IPs).
+# Find your IP: curl -s https://checkip.amazonaws.com
 office_cidrs = ["203.0.113.10/32", "198.51.100.20/32"]
 
 # DNS (required): existing Route53 zone + the app hostname inside it

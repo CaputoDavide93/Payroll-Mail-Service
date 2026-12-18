@@ -11,7 +11,8 @@ services:
         max-size: "10m"
         max-file: "3"
     ports:
-      - "${PORT:-3000}:${PORT:-3000}"
+      # Loopback by default. Set PUBLISH_HOST=0.0.0.0 only behind a firewall or reverse proxy.
+      - "${PUBLISH_HOST:-127.0.0.1}:${PORT:-3000}:${PORT:-3000}"
     volumes:
       - mail-data:/data
     environment:
@@ -24,11 +25,11 @@ services:
       - FROM_EMAIL=${FROM_EMAIL:-}
       - FROM_NAME=${FROM_NAME:-}
       - DAILY_LIMIT=${DAILY_LIMIT:-1800}
-      # Set a password to protect the UI when hosting on a public server.
-      - APP_PASSWORD=${APP_PASSWORD:-}
+      # Required: the container listens on all its interfaces and refuses to start without it.
+      - APP_PASSWORD=${APP_PASSWORD:?Set APP_PASSWORD in .env to protect the web UI}
       # Blank = built-in default (smtp.gmail.com,smtp-relay.gmail.com).
       - SMTP_HOST_ALLOWLIST=${SMTP_HOST_ALLOWLIST:-}
-      # Optional: AI payslip matching (can also be pasted in Settings).
+      # Optional: AI payslip matching (set it here or in the environment; the Settings page has no field for it).
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - PAYSLIP_DELETE_AFTER_SEND=${PAYSLIP_DELETE_AFTER_SEND:-true}
       - PAYSLIP_RETENTION_DAYS=${PAYSLIP_RETENTION_DAYS:-7}

@@ -14,16 +14,27 @@ import {
   campaignStats, failedRecipients, deleteCampaign, requeueFailed, firstRecipient
 } from './src/campaigns.js';
 import { startWorker, stopWorker } from './src/worker.js';
-import { preflightCheck, listRuns, deleteRun, deleteAllRuns, purgeExpiredRuns, RETENTION_DAYS, PAYSLIPS_DIR } from './src/prepare-payslips.js';
+import { preflightCheck, listRuns, deleteRun, deleteAllRuns, purgeExpiredRuns, purgeLeftovers, RETENTION_DAYS, PAYSLIPS_DIR } from './src/prepare-payslips.js';
 import { hasPendingAttachmentUnder } from './src/campaigns.js';
 import { getAnthropicApiKey } from './src/settings.js';
 import XLSX from 'xlsx';
-import { Worker } from 'node:worker_threads';
+import { runPayslipJob } from './src/run-payslip-job.js';
 import { toSqlTime } from './src/time.js';
+import { assertSafeBind } from './src/bind-guard.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
 const APP_PASSWORD = process.env.APP_PASSWORD || '';
+// Loopback by default: `npm start` serves this machine only. The Docker image sets
+// BIND_HOST=0.0.0.0 (the published port is what limits exposure) and so needs a password.
+const BIND_HOST = process.env.BIND_HOST || '127.0.0.1';
+
+try {
+  assertSafeBind(BIND_HOST, APP_PASSWORD);
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
 
 seedFromEnv();
 
@@ -47,6 +58,12 @@ app.use(express.json());
 // Express 5 leaves req.body undefined when the request carries no parsed body (4 gave {}).
 app.use((req, _res, next) => { req.body ??= {}; next(); });
 
+function rejectedUpload(file) {
+  const err = new Error(`The ${file.fieldname} upload "${String(file.originalname).replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 80)}" is not an accepted file type (${file.mimetype}).`);
+  err.status = 400;
+  return err;
+}
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 25 * 1024 * 1024 }, // Gmail's 25MB attachment ceiling
@@ -56,7 +73,10 @@ const upload = multer({
       'application/vnd.ms-excel',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'text/csv', 'text/plain', 'image/png', 'image/jpeg'];
-    cb(null, allowed.includes(file.mimetype));
+    // A rejected file fails the request: silently dropping it would create a campaign
+    // without the attachment the operator thought it had.
+    if (allowed.includes(file.mimetype)) return cb(null, true);
+    cb(rejectedUpload(file));
   }
 });
 
@@ -288,7 +308,8 @@ const payslipsUpload = multer({
       zip: ['application/zip', 'application/x-zip-compressed', 'application/octet-stream']
     };
     const permitted = allowed[file.fieldname] || [];
-    cb(null, permitted.includes(file.mimetype));
+    if (permitted.includes(file.mimetype)) return cb(null, true);
+    cb(rejectedUpload(file));
   }
 });
 
@@ -318,36 +339,6 @@ function assertRunFilesPresent(outcome) {
   if (missing > 0) {
     throw new Error(`${missing} of ${outcome.results.length} payslip files in this run have already been sent or expired and were deleted. Upload the files again to prepare a new run.`);
   }
-}
-
-// Run the heavy payslip preparation pipeline off the main thread so long jobs don't block
-// the event loop. Returns the pipeline outcome or throws if the worker fails.
-function runPayslipJob(excelBuffer, zipBuffer, apiKey) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./src/payslip-job-worker.js', import.meta.url), {
-      workerData: { excel: excelBuffer, zip: zipBuffer, apiKey }
-    });
-
-    const timeout = setTimeout(() => {
-      worker.terminate().catch(() => {});
-      reject(new Error('Payslip preparation timed out. Please try a smaller batch.'));
-    }, 120_000); // 2 minutes
-
-    worker.once('message', (msg) => {
-      clearTimeout(timeout);
-      if (msg?.ok) return resolve(msg.result);
-      reject(new Error(msg?.error || 'Payslip preparation failed.'));
-    });
-
-    worker.once('error', (err) => {
-      clearTimeout(timeout);
-      reject(err);
-    });
-
-    worker.once('exit', (code) => {
-      if (code !== 0) reject(new Error('Payslip preparation worker exited unexpectedly.'));
-    });
-  });
 }
 
 // Step 1: Upload Excel + ZIP, run AI-match + protect pipeline.
@@ -456,13 +447,34 @@ app.delete('/api/payslips/runs/:runId', wrap((req, res) => {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-const server = app.listen(PORT, () => {
-  console.log(`Payroll Mail Service listening on http://localhost:${PORT}`);
-  if (APP_PASSWORD) console.log('Password protection is ENABLED.')
-  else console.warn('WARNING: APP_PASSWORD is not set — the API is unprotected. Set APP_PASSWORD in production.')
+// Errors raised before a route's own wrap(): multer (rejected or oversized upload) and the
+// body parsers. Answer in JSON like every other API error, never with an HTML stack page.
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err instanceof multer.MulterError ? 400 : (err.status || err.statusCode || 500);
+  const message = status < 500 ? err.message : 'An internal error occurred.';
+  if (status >= 500) console.error(err.message, err.code || '');
+  res.status(status).json({ error: message });
+});
+
+const server = app.listen(PORT, BIND_HOST, () => {
+  console.log(`Payroll Mail Service listening on http://${BIND_HOST}:${PORT}`);
+  if (APP_PASSWORD) console.log('Password protection is ENABLED.');
+  else console.warn('WARNING: APP_PASSWORD is not set. The API is unprotected and bound to loopback only.');
   startWorker();
+  recoverLeftovers();
   purgeRuns();
 });
+
+// Startup: delete unprotected PDFs and qpdf job files a crash or killed job left behind.
+function recoverLeftovers() {
+  try {
+    const n = purgeLeftovers();
+    if (n > 0) console.log(`Startup cleanup: removed leftovers from ${n} unfinished payslip run(s).`);
+  } catch (err) {
+    console.error('Startup cleanup failed:', err.message);
+  }
+}
 
 // Retention: drop payslip runs older than PAYSLIP_RETENTION_DAYS (unless still being sent).
 function purgeRuns() {
