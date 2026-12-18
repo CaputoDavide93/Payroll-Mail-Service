@@ -23,7 +23,7 @@
 # After apply:
 #   - Secrets are in AWS Secrets Manager (payroll-mail-service/prod/config)
 #   - The EC2 instance fetches them at boot via its IAM role
-#   - Private key saved to terraform/payroll-mail-service.pem
+#   - There is no SSH: open a shell with `aws ssm start-session --target <instance_id>`
 # =============================================================================
 
 terraform {
@@ -33,14 +33,6 @@ terraform {
     aws = {
       source  = "hashicorp/aws"
       version = "~> 5.0"
-    }
-    tls = {
-      source  = "hashicorp/tls"
-      version = "~> 4.0"
-    }
-    local = {
-      source  = "hashicorp/local"
-      version = "~> 2.0"
     }
   }
 
