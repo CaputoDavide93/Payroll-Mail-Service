@@ -58,6 +58,12 @@ app.use(express.json());
 // Express 5 leaves req.body undefined when the request carries no parsed body (4 gave {}).
 app.use((req, _res, next) => { req.body ??= {}; next(); });
 
+function rejectedUpload(file) {
+  const err = new Error(`The ${file.fieldname} upload "${String(file.originalname).replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 80)}" is not an accepted file type (${file.mimetype}).`);
+  err.status = 400;
+  return err;
+}
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 25 * 1024 * 1024 }, // Gmail's 25MB attachment ceiling
@@ -67,7 +73,10 @@ const upload = multer({
       'application/vnd.ms-excel',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'text/csv', 'text/plain', 'image/png', 'image/jpeg'];
-    cb(null, allowed.includes(file.mimetype));
+    // A rejected file fails the request: silently dropping it would create a campaign
+    // without the attachment the operator thought it had.
+    if (allowed.includes(file.mimetype)) return cb(null, true);
+    cb(rejectedUpload(file));
   }
 });
 
@@ -299,7 +308,8 @@ const payslipsUpload = multer({
       zip: ['application/zip', 'application/x-zip-compressed', 'application/octet-stream']
     };
     const permitted = allowed[file.fieldname] || [];
-    cb(null, permitted.includes(file.mimetype));
+    if (permitted.includes(file.mimetype)) return cb(null, true);
+    cb(rejectedUpload(file));
   }
 });
 
@@ -436,6 +446,16 @@ app.delete('/api/payslips/runs/:runId', wrap((req, res) => {
 }));
 
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Errors raised before a route's own wrap(): multer (rejected or oversized upload) and the
+// body parsers. Answer in JSON like every other API error, never with an HTML stack page.
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err instanceof multer.MulterError ? 400 : (err.status || err.statusCode || 500);
+  const message = status < 500 ? err.message : 'An internal error occurred.';
+  if (status >= 500) console.error(err.message, err.code || '');
+  res.status(status).json({ error: message });
+});
 
 const server = app.listen(PORT, BIND_HOST, () => {
   console.log(`Payroll Mail Service listening on http://${BIND_HOST}:${PORT}`);

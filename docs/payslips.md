@@ -39,8 +39,8 @@ A template is served at `/api/payslips/sample-excel` (the **download sample** li
 
 ## AI matching and your data
 
-AI matching and the pre-flight review are off unless you set `ANTHROPIC_API_KEY` or
-paste a key in **Settings**. When on, recipient names, email addresses and payslip
+AI matching and the pre-flight review are off unless you set `ANTHROPIC_API_KEY` in the
+server's environment (the Settings page has no field for it). When on, recipient names, email addresses and payslip
 filenames go to that service. Payslip contents and NI numbers never do. Without a
 key, everything stays on your server and your SMTP provider. The full policy is in
 [SECURITY.md](../SECURITY.md).

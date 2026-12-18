@@ -97,6 +97,29 @@ describe('HTTP smoke', () => {
     await api(`/api/campaigns/${id}`, { method: 'DELETE' });
   });
 
+  it('rejects a disallowed attachment type instead of dropping it, and creates nothing', async () => {
+    const before = await (await api('/api/campaigns')).json();
+    const form = new FormData();
+    form.set('name', 'Bad type');
+    form.set('subject', 'Hello');
+    form.set('body', 'Hi');
+    form.set('recipients', new Blob(['email,name\na@example.com,Ann\n'], { type: 'text/csv' }), 'r.csv');
+    form.set('attachment', new Blob(['MZ'], { type: 'application/x-msdownload' }), 'evil.exe');
+    const res = await api('/api/campaigns', { method: 'POST', body: form });
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).error, /not an accepted file type/);
+    assert.deepEqual(await (await api('/api/campaigns')).json(), before);
+  });
+
+  it('rejects a payslip upload with the wrong file type', async () => {
+    const form = new FormData();
+    form.set('excel', new Blob(['x'], { type: 'text/html' }), 'e.xlsx');
+    form.set('zip', new Blob(['x'], { type: 'application/zip' }), 'p.zip');
+    const res = await api('/api/payslips/prepare', { method: 'POST', body: form });
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).error, /not an accepted file type/);
+  });
+
   it('reads and updates settings as JSON', async () => {
     const r = await api('/api/settings', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ smtp_host: 'smtp.gmail.com' })
